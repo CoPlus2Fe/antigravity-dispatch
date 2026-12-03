@@ -1,0 +1,10 @@
+# Local personal routing & relay prefixes (never commit)
+skills/dispatch/config.local.json
+*.local.json
+
+# OS & Python caches
+.DS_Store
+__pycache__/
+*.py[cod]
+*.bak
+.pytest_cache/

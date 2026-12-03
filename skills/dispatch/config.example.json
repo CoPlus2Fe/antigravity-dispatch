@@ -1,0 +1,97 @@
+{
+  "version": 2,
+  "gateway": {
+    "enabled": true,
+    "base_url": "http://127.0.0.1:3425",
+    "models_path": "/v1/models",
+    "timeout_seconds": 3
+  },
+  "research_cache_dir": "~/.cache/dispatch/research",
+  "state_dir": "~/.local/share/dispatch/runs",
+  "cli": {
+    "codex": {
+      "bin": "auto",
+      "search_paths": [
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+        "/opt/homebrew/bin/codex",
+        "/usr/local/bin/codex"
+      ],
+      "default_effort": "high"
+    },
+    "claude": {
+      "bin": "auto",
+      "search_paths": [
+        "~/.local/bin/claude",
+        "/opt/homebrew/bin/claude",
+        "/usr/local/bin/claude"
+      ],
+      "default_effort": "medium",
+      "max_turns": 16
+    },
+    "opencode": {
+      "bin": "auto",
+      "search_paths": [
+        "/opt/homebrew/bin/opencode",
+        "/usr/local/bin/opencode"
+      ],
+      "model_prefix": "magpie/"
+    }
+  },
+  "roles": {
+    "coordinator": {
+      "execution": "native",
+      "preferred": "gemini-pro",
+      "fallbacks": ["gemini-flash"]
+    },
+    "design-architect": {
+      "execution": "claude",
+      "default_profile": "review",
+      "preferred": "claude-opus",
+      "fallbacks": ["claude-sonnet"]
+    },
+    "writing-specialist": {
+      "execution": "native",
+      "default_profile": "build",
+      "preferred": "gemini-pro",
+      "fallbacks": ["gemini-flash"]
+    },
+    "visual-creator": {
+      "execution": "opencode",
+      "default_profile": "build",
+      "preferred": "kimi-pro",
+      "fallbacks": ["gemini-pro"]
+    },
+    "quick-researcher": {
+      "execution": "native",
+      "default_profile": "research",
+      "preferred": "deepseek-flash",
+      "fallbacks": ["glm-flash"]
+    },
+    "engineer": {
+      "execution": "codex",
+      "default_profile": "build",
+      "preferred": "gpt-codex",
+      "fallbacks": ["gpt-codex-mini"]
+    },
+    "cn-toolbox": {
+      "execution": "opencode",
+      "default_profile": "build",
+      "preferred": "glm-pro",
+      "fallbacks": ["minimax-pro", "kimi-pro"]
+    }
+  },
+  "provider_defaults": {
+    "codex": {
+      "preferred": "gpt-codex",
+      "fallbacks": []
+    },
+    "claude": {
+      "preferred": "claude-opus",
+      "fallbacks": ["claude-sonnet"]
+    },
+    "opencode": {
+      "preferred": "deepseek-flash",
+      "fallbacks": []
+    }
+  }
+}
