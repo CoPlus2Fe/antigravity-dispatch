@@ -57,13 +57,13 @@ flowchart TD
 ### 方式 1：通过 skills.sh 安装（仅装 `dispatch` Skill）
 
 ```bash
-npx skills add <your-github-username>/antigravity-dispatch@dispatch -g -y
+npx skills add CoPlus2Fe/antigravity-dispatch@dispatch -g -y
 ```
 
 ### 方式 2：作为 Antigravity 插件整包安装（Skill + 5 个子代理 + 委派规则）
 
 ```bash
-git clone https://github.com/<your-github-username>/antigravity-dispatch.git ~/.gemini/config/plugins/dispatch
+git clone https://github.com/CoPlus2Fe/antigravity-dispatch.git ~/.gemini/config/plugins/dispatch
 ```
 
 重启或新开对话即可自动加载 `dispatch` skill 与 5 个角色子代理。
