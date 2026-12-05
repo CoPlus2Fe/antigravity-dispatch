@@ -33,7 +33,7 @@
 ### OpenCode (`opencode run --standalone`)
 使用 `--standalone` 启动隔离会话，并通过进程级 `OPENCODE_CONFIG_CONTENT` 注入 `agent.<profile>.permission` 最小权限 overlay：
 - `review`：只允许 `read`、`glob`、`grep`、`list`（显式拒绝 `*.env`、`*.env.*` 与一切写/执行操作）。
-- `research`：允许 `read`、`glob`、`grep`、`list`、`webfetch`，仅允许对 `<cache_dir>/**` 写入。
+- `research`：允许 `read`、`glob`、`grep`、`list`、`webfetch`，放行 `external_directory` 至 `<cache_dir>`，且仅允许对 `<cache_dir>/**` 写入。
 - `build`：使用 `--auto` 允许项目内读写与命令执行（仍显式拒绝读取敏感 `.env` 文件）。
 
 > 注意：CLI 工具权限是应用层约束而非内核级隔离；严禁把含密钥的文件路径或无关敏感目录塞进 handoff。

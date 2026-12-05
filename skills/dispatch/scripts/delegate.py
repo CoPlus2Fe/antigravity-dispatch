@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from _common import (
     find_cli,
     format_cli_model,
     load_config,
+    load_role_persona,
     resolve_model,
 )
 
@@ -43,19 +45,40 @@ def load_sessions(state_root: Path) -> dict[str, Any]:
         return {}
 
 
+def update_session_record(state_root: Path, session_name: str, entry: dict[str, Any]) -> None:
+    """Atomically reload and update sessions.json under an exclusive file lock."""
+    state_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_path = state_root / "sessions.json.lock"
+    with lock_path.open("a+", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            sessions = load_sessions(state_root)
+            sessions[session_name] = entry
+            save_json(state_root / "sessions.json", sessions)
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
 def build_prompt(
     task: str,
     *,
     role: str | None,
+    persona: str | None,
     profile: str,
     project: Path,
     cache_dir: Path | None,
 ) -> str:
-    lines = [f"# Assigned Task", task, "", "# Execution Contract"]
+    lines: list[str] = []
+    if persona:
+        header = f"# Role Persona ({role})" if role else "# Role Persona"
+        lines.extend([header, persona, ""])
+    lines.extend(["# Assigned Task", task, "", "# Execution Contract"])
     if role:
         lines.append(f"- Role: {role}")
     lines.append(f"- Project directory: {project}")
     lines.append(f"- Permission profile: {profile}")
+    if persona:
+        lines.append("- This execution contract and permission profile override any broader capabilities stated in the role persona.")
     if profile == "review":
         lines.append("- Read-only review. Do not modify or create project files. Return concise findings with evidence.")
     elif profile == "research":
@@ -64,8 +87,10 @@ def build_prompt(
         )
         lines.append("- Respect budget: keep downloads bounded (<= 200 MB / 50 files). Do not re-fetch files already provided.")
     else:
-        lines.append("- Build mode: you may edit project files and run targeted verification inside the project directory.")
-        lines.append("- Report exact files modified and verification actually executed. Never fabricate test results.")
+        lines.append("- Build mode: edit only project files within the assigned scope in the project directory.")
+        lines.append(
+            "- Do not write extra documentation, smoke scripts, backup files, or unrequested tests; run only verification commands explicitly requested in the task brief and report exact results."
+        )
     lines.append("- For non-Git directories, work without Git or worktrees.")
     lines.append("- State missing decisions or uncertainties plainly instead of guessing.")
     return "\n".join(lines) + "\n"
@@ -191,9 +216,19 @@ def build_invocation(
         if backend_session_id:
             cmd += ["--session", backend_session_id]
 
+        project_str = str(project)
+        project_glob = f"{project_str}/*"
+        project_deep = f"{project_str}/**"
+
         if profile == "review":
             perms: dict[str, Any] = {
                 "*": "deny",
+                "external_directory": {
+                    "*": "deny",
+                    project_str: "allow",
+                    project_glob: "allow",
+                    project_deep: "allow",
+                },
                 "read": {"*": "allow", "*.env": "deny", "*.env.*": "deny"},
                 "glob": "allow",
                 "grep": "allow",
@@ -207,10 +242,20 @@ def build_invocation(
             cmd += ["--agent", "dispatch-review"]
         elif profile == "research":
             assert cache_dir is not None
-            cache_glob = f"{cache_dir}/*"
-            cache_deep = f"{cache_dir}/**"
+            cache_dir_str = str(cache_dir)
+            cache_glob = f"{cache_dir_str}/*"
+            cache_deep = f"{cache_dir_str}/**"
             perms = {
                 "*": "deny",
+                "external_directory": {
+                    "*": "deny",
+                    project_str: "allow",
+                    project_glob: "allow",
+                    project_deep: "allow",
+                    cache_dir_str: "allow",
+                    cache_glob: "allow",
+                    cache_deep: "allow",
+                },
                 "read": {"*": "allow", "*.env": "deny", "*.env.*": "deny"},
                 "glob": "allow",
                 "grep": "allow",
@@ -485,10 +530,17 @@ def run_task(args: argparse.Namespace) -> int:
         backend_session_id=backend_sid,
     )
 
+    persona_text: str | None = None
+    persona_path: Path | None = None
+    if role and not args.no_role_persona and not backend_sid:
+        persona_text, persona_path = load_role_persona(role)
+
     record: dict[str, Any] = {
         "run_id": run_id,
         "config_file": str(cfg_path),
         "role": role,
+        "persona_injected": bool(persona_text),
+        "persona_file": str(persona_path) if persona_path else None,
         "provider": provider,
         "profile": profile,
         "requested_model": resolution["requested"],
@@ -515,7 +567,14 @@ def run_task(args: argparse.Namespace) -> int:
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     save_json(folder / "run.json", record)
 
-    prompt_text = build_prompt(task, role=role, profile=profile, project=project, cache_dir=cache_dir)
+    prompt_text = build_prompt(
+        task,
+        role=role,
+        persona=persona_text,
+        profile=profile,
+        project=project,
+        cache_dir=cache_dir,
+    )
     (folder / "prompt.md").write_text(prompt_text, encoding="utf-8")
 
     run_cmd = list(cmd)
@@ -590,17 +649,20 @@ def run_task(args: argparse.Namespace) -> int:
     record["result_file"] = str(result_file)
     save_json(folder / "run.json", record)
 
-    sessions[session_name] = {
-        "provider": provider,
-        "role": role,
-        "resolved_model": resolution["resolved"],
-        "cli_model": cli_model,
-        "backend_session_id": record["backend_session_id"],
-        "project": str(project),
-        "last_run": str(folder / "run.json"),
-        "updated_at": record["finished_at"],
-    }
-    save_json(state_root / "sessions.json", sessions)
+    update_session_record(
+        state_root,
+        session_name,
+        {
+            "provider": provider,
+            "role": role,
+            "resolved_model": resolution["resolved"],
+            "cli_model": cli_model,
+            "backend_session_id": record["backend_session_id"],
+            "project": str(project),
+            "last_run": str(folder / "run.json"),
+            "updated_at": record["finished_at"],
+        },
+    )
 
     if args.json:
         summary = dict(record)
@@ -639,6 +701,7 @@ def main() -> int:
     parser.add_argument("--timeout-seconds", type=int, default=600)
     parser.add_argument("--prompt-file", type=Path)
     parser.add_argument("--output-file", type=Path)
+    parser.add_argument("--no-role-persona", action="store_true", help="Do not inject agents/<role>.md persona into prompt")
     parser.add_argument("--skip-gateway-check", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--json", action="store_true")

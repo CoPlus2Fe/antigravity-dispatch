@@ -1,11 +1,12 @@
 {
   "name": "dispatch",
   "displayName": "Dispatch",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Role-based multi-model task dispatcher for Antigravity, routing work across native subagents and local Codex, Claude Code, and OpenCode CLIs via Magpie gateway.",
   "suggestedPrompts": [
-    "用 dispatch 检查当前 CLI 和 Magpie 模型可用性",
-    "把前端架构评审派给 design-architect（Claude，只读）",
-    "用 Codex 帮我实现并自测这个模块，Antigravity 负责验收"
+    "用 dispatch 检查当前 CLI、角色人设与 Magpie 模型可用性",
+    "把架构与视觉规范评审派给 design-architect（Claude Opus，只读）",
+    "先让 visual-creator（Claude Sonnet）定视觉规范，再由 slide-creator（Kimi）批量生成 PPTX",
+    "按严格文件白名单把核心代码改动派给 engineer（Codex），由主控负责验收"
   ]
 }

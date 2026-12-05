@@ -39,6 +39,8 @@ python3 <skill>/scripts/delegate.py \
   --output-file /tmp/result.md
 ```
 
+传入 `--role <role>` 且仓库中存在 `agents/<role>.md` 时，`delegate.py` 会在新会话首轮自动剥离 YAML frontmatter 并将人设正文注入 worker prompt（权限契约优先级高于人设中的宽泛描述）。需要关闭注入时加 `--no-role-persona`；使用 `--resume` 续聊时自动跳过，避免重复消耗上下文。
+
 ### 按 Provider + 指定模型直连
 
 ```bash

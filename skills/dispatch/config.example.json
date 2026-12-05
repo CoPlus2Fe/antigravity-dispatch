@@ -49,23 +49,23 @@
       "preferred": "claude-opus",
       "fallbacks": ["claude-sonnet"]
     },
-    "writing-specialist": {
-      "execution": "native",
-      "default_profile": "build",
-      "preferred": "gemini-pro",
-      "fallbacks": ["gemini-flash"]
-    },
     "visual-creator": {
+      "execution": "claude",
+      "default_profile": "build",
+      "preferred": "claude-sonnet",
+      "fallbacks": ["claude-opus"]
+    },
+    "slide-creator": {
       "execution": "opencode",
       "default_profile": "build",
       "preferred": "kimi-pro",
       "fallbacks": ["gemini-pro"]
     },
     "quick-researcher": {
-      "execution": "native",
+      "execution": "opencode",
       "default_profile": "research",
       "preferred": "deepseek-flash",
-      "fallbacks": ["glm-flash"]
+      "fallbacks": ["glm-flash", "gemini-flash"]
     },
     "engineer": {
       "execution": "codex",
@@ -77,21 +77,21 @@
       "execution": "opencode",
       "default_profile": "build",
       "preferred": "glm-pro",
-      "fallbacks": ["minimax-pro", "kimi-pro"]
+      "fallbacks": ["deepseek-pro", "kimi-pro"]
     }
   },
   "provider_defaults": {
     "codex": {
       "preferred": "gpt-codex",
-      "fallbacks": []
+      "fallbacks": ["gpt-codex-mini"]
     },
     "claude": {
       "preferred": "claude-opus",
       "fallbacks": ["claude-sonnet"]
     },
     "opencode": {
-      "preferred": "deepseek-flash",
-      "fallbacks": []
+      "preferred": "kimi-pro",
+      "fallbacks": ["deepseek-flash"]
     }
   }
 }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import urllib.error
 import urllib.request
@@ -12,6 +13,20 @@ from typing import Any
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[3]
+AGENTS_DIR = REPO_ROOT / "agents"
+_FRONTMATTER_RE = re.compile(r"\A---\s*\r?\n.*?\r?\n---\s*(?:\r?\n|\Z)", re.DOTALL)
+
+
+def load_role_persona(role: str | None) -> tuple[str | None, Path | None]:
+    """Load markdown body (without YAML frontmatter) from agents/<role>.md if present."""
+    if not role or not re.fullmatch(r"[A-Za-z0-9_.-]+", role):
+        return None, None
+    path = AGENTS_DIR / f"{role}.md"
+    if not path.is_file():
+        return None, None
+    raw = path.read_text(encoding="utf-8")
+    body = _FRONTMATTER_RE.sub("", raw, count=1).strip()
+    return (body or None), path
 
 
 def load_config(explicit_path: Path | None = None) -> tuple[dict[str, Any], Path]:

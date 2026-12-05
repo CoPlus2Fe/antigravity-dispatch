@@ -11,12 +11,17 @@ from pathlib import Path
 from typing import Any
 
 from _common import (
+    AGENTS_DIR,
     fetch_gateway_models,
     find_cli,
     format_cli_model,
     load_config,
+    load_role_persona,
     resolve_model,
 )
+from sync_roles import ROLE_TOOLS, parse_agent_md
+
+PERSONA_OPTIONAL_ROLES = {"coordinator", "cn-toolbox"}
 
 
 def cli_version(binary: str) -> str:
@@ -99,6 +104,55 @@ def inspect_plugin() -> dict[str, Any]:
     return {"plugins_dir": str(plugins_dir), "installed": found}
 
 
+def inspect_consistency(config: dict[str, Any]) -> dict[str, Any]:
+    warnings: list[str] = []
+    repo_agents = sorted(p.stem for p in AGENTS_DIR.glob("*.md")) if AGENTS_DIR.is_dir() else []
+    repo_set = set(repo_agents)
+    config_roles = set((config.get("roles") or {}).keys())
+    sync_tools_roles = set(ROLE_TOOLS.keys())
+
+    for name in sorted(repo_set - config_roles):
+        warnings.append(f"agents/{name}.md exists in repo but is missing from config roles")
+    for name in sorted(config_roles - repo_set - PERSONA_OPTIONAL_ROLES):
+        warnings.append(f"config role '{name}' has no agents/{name}.md persona file")
+    for name in sorted(repo_set - sync_tools_roles):
+        warnings.append(f"agents/{name}.md is missing from sync_roles.py ROLE_TOOLS (will fall back to read-only tools)")
+    for name in sorted(sync_tools_roles - repo_set):
+        warnings.append(f"sync_roles.py ROLE_TOOLS has stale entry '{name}' with no agents/{name}.md")
+
+    magpie_lib = Path.home() / ".config/magpie/library.json"
+    magpie_names: list[str] = []
+    if magpie_lib.exists():
+        try:
+            d = json.loads(magpie_lib.read_text(encoding="utf-8"))
+            subs = {
+                str(item["name"]): item
+                for item in (d.get("subagents") or [])
+                if isinstance(item, dict) and item.get("name")
+            }
+            magpie_names = sorted(subs.keys())
+            magpie_set = set(magpie_names)
+            for name in sorted(repo_set - magpie_set):
+                warnings.append(f"repo agent '{name}' is missing from Magpie library.json (run sync_roles.py --to-magpie)")
+            for name in sorted(magpie_set - repo_set):
+                warnings.append(f"Magpie subagent '{name}' is not in repo agents/ (run sync_roles.py --prune or --to-magpie --prune)")
+            for name in sorted(repo_set & magpie_set):
+                _, r_desc, r_body = parse_agent_md(AGENTS_DIR / f"{name}.md")
+                m_desc = (subs[name].get("description") or "").strip()
+                m_body = (subs[name].get("prompt") or "").strip()
+                if r_desc != m_desc or r_body != m_body:
+                    warnings.append(f"agent '{name}' prompt/description differs between repo and Magpie library.json")
+        except (OSError, ValueError) as exc:
+            warnings.append(f"failed to inspect Magpie library.json: {exc}")
+
+    return {
+        "ok": len(warnings) == 0,
+        "repo_agents": repo_agents,
+        "magpie_subagents": magpie_names,
+        "warnings": warnings,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path)
@@ -122,6 +176,7 @@ def main() -> int:
     for role_name, rcfg in (config.get("roles") or {}).items():
         exec_target = rcfg.get("execution", "native")
         provider_hint = exec_target if exec_target in ("codex", "claude", "opencode") else "opencode"
+        _, persona_path = load_role_persona(role_name)
         try:
             res = resolve_model(
                 config,
@@ -132,11 +187,16 @@ def main() -> int:
                 skip_gateway_check=not gw_ok,
             )
             res["execution"] = exec_target
+            res["persona_file"] = str(persona_path) if persona_path else None
             if exec_target in ("codex", "claude", "opencode"):
                 res["cli_model"] = format_cli_model(config, exec_target, res["resolved"])
             roles_report[role_name] = res
         except ValueError as exc:
-            roles_report[role_name] = {"execution": exec_target, "error": str(exc)}
+            roles_report[role_name] = {
+                "execution": exec_target,
+                "persona_file": str(persona_path) if persona_path else None,
+                "error": str(exc),
+            }
 
     report = {
         "config_file": str(cfg_path),
@@ -151,6 +211,7 @@ def main() -> int:
         "wiring": inspect_harness_wiring(gw_base),
         "roles": roles_report,
         "antigravity_plugins": inspect_plugin(),
+        "consistency": inspect_consistency(config),
     }
 
     if args.json:
@@ -177,12 +238,13 @@ def main() -> int:
 
     print("\nRoles:")
     for rname, info in roles_report.items():
+        persona_tag = "persona" if info.get("persona_file") else "no-persona"
         if "error" in info:
-            print(f"  [ERR]  {rname:<20} ({info['execution']}) -> {info['error']}")
+            print(f"  [ERR]  {rname:<20} ({info['execution']}, {persona_tag}) -> {info['error']}")
         else:
             tag = "FALLBACK" if info.get("fallback_used") else "OK"
             extra = f" (cli: {info['cli_model']})" if info.get("cli_model") and info["cli_model"] != info["resolved"] else ""
-            print(f"  [{tag:<8}] {rname:<18} ({info['execution']:<8}) -> {info['resolved']}{extra}")
+            print(f"  [{tag:<8}] {rname:<18} ({info['execution']:<8}, {persona_tag:<10}) -> {info['resolved']}{extra}")
 
     print("\nAntigravity plugins:")
     installed = report["antigravity_plugins"]["installed"]
@@ -190,6 +252,14 @@ def main() -> int:
         print("  (none installed)")
     for item in installed:
         print(f"  - {item['dir']} (name={item['name']}, agents={item['agents']})")
+
+    cons = report["consistency"]
+    print("\nConsistency:")
+    if cons["ok"]:
+        print("  [OK]   repo agents, config roles, sync_roles.py, and Magpie library are aligned")
+    else:
+        for w in cons["warnings"]:
+            print(f"  [WARN] {w}")
 
     return 0
 
