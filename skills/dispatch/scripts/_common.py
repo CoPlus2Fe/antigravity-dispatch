@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -109,6 +110,48 @@ def _match_in_gateway(candidate: str, available: set[str]) -> str | None:
     return None
 
 
+def fetch_agy_models(config: dict[str, Any]) -> tuple[bool, list[str], str | None]:
+    """Query `agy models` so agy model IDs (including :effort suffixes) are validated accurately."""
+    agy_bin = find_cli(config, "agy")
+    if not agy_bin:
+        return False, [], "agy CLI not found"
+    try:
+        proc = subprocess.run(
+            [agy_bin, "models"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, [], f"agy models failed: {exc}"
+    if proc.returncode != 0:
+        msg = (proc.stderr or proc.stdout or "").strip().splitlines()
+        return False, [], msg[-1] if msg else f"agy models exited {proc.returncode}"
+    ids: list[str] = []
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line or line.startswith("Fetching "):
+            continue
+        model_id = line.split("\t", 1)[0].split()[0].strip()
+        if "/" in model_id or ":" in model_id:
+            ids.append(model_id)
+    return True, ids, None
+
+
+def _match_agy_model(candidate: str, available: set[str], effort: str | None = None) -> str | None:
+    if candidate in available:
+        return candidate
+    if effort and f"{candidate}:{effort}" in available:
+        return f"{candidate}:{effort}"
+    for suffix in ("high", "medium", "low", "xhigh", "max"):
+        if f"{candidate}:{suffix}" in available:
+            return f"{candidate}:{suffix}"
+    return None
+
+
 def resolve_model(
     config: dict[str, Any],
     *,
@@ -117,6 +160,8 @@ def resolve_model(
     explicit_model: str | None,
     gateway_models: list[str] | None,
     skip_gateway_check: bool = False,
+    agy_models: list[str] | None = None,
+    effort: str | None = None,
 ) -> dict[str, Any]:
     if explicit_model:
         candidates = [explicit_model]
@@ -136,6 +181,26 @@ def resolve_model(
         raise ValueError(f"No model configured for source={source}")
 
     preferred = candidates[0]
+    if provider == "agy" and agy_models:
+        avail_set = set(agy_models)
+        for idx, cand in enumerate(candidates):
+            matched = _match_agy_model(cand, avail_set, effort=effort)
+            if matched is not None:
+                return {
+                    "source": source,
+                    "requested": preferred,
+                    "resolved": matched,
+                    "fallback_used": idx > 0,
+                    "gateway_checked": True,
+                    "reason": "matched preferred (agy)" if idx == 0 else f"preferred '{preferred}' unavailable in agy; fell back to '{matched}'",
+                }
+        if explicit_model:
+            tail = explicit_model.split("/")[-1].split(":")[0].lower()
+            near = [m for m in agy_models if tail in m.lower()][:6]
+            hint = f" Similar available: {', '.join(near)}" if near else ""
+            raise ValueError(f"Requested agy model '{explicit_model}' not found.{hint}")
+        raise ValueError(f"None of the configured agy models for {source} are available: {candidates}")
+
     if skip_gateway_check or gateway_models is None:
         return {
             "source": source,

@@ -16,7 +16,7 @@
         "/opt/homebrew/bin/codex",
         "/usr/local/bin/codex"
       ],
-      "default_effort": "high"
+      "default_effort": "medium"
     },
     "claude": {
       "bin": "auto",
@@ -35,13 +35,28 @@
         "/usr/local/bin/opencode"
       ],
       "model_prefix": "magpie/"
+    },
+    "agy": {
+      "bin": "auto",
+      "search_paths": [
+        "/opt/homebrew/bin/agy",
+        "/usr/local/bin/agy",
+        "~/.local/bin/agy"
+      ],
+      "default_effort": "high"
     }
   },
   "roles": {
     "coordinator": {
-      "execution": "native",
+      "execution": "host",
       "preferred": "gemini-pro",
       "fallbacks": ["gemini-flash"]
+    },
+    "writer": {
+      "execution": "agy",
+      "default_profile": "review",
+      "preferred": "gemini-pro:high",
+      "fallbacks": ["gemini-pro:medium", "gemini-flash"]
     },
     "design-architect": {
       "execution": "claude",
@@ -92,6 +107,10 @@
     "opencode": {
       "preferred": "kimi-pro",
       "fallbacks": ["deepseek-flash"]
+    },
+    "agy": {
+      "preferred": "gemini-pro:high",
+      "fallbacks": ["gemini-pro:medium", "gemini-flash"]
     }
   }
 }

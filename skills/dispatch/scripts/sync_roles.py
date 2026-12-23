@@ -15,6 +15,7 @@ from _common import AGENTS_DIR, load_config
 
 # Tool grants for each role in Antigravity (model & color intentionally omitted per AGY spec)
 ROLE_TOOLS: dict[str, list[str]] = {
+    "writer": ["read_file", "search_web"],
     "design-architect": ["read_file", "search_web"],
     "visual-creator": ["read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"],
     "slide-creator": ["read_file", "edit_file", "write_file", "run_command", "manage_task", "search_web"],
@@ -24,6 +25,7 @@ ROLE_TOOLS: dict[str, list[str]] = {
 
 # Recommended Magpie skill bindings per role (used when pushing to Magpie)
 ROLE_SKILLS: dict[str, list[str]] = {
+    "writer": ["human-writing", "tech-doc-style-chinese", "nature-writing", "nature-polishing", "researchwrite"],
     "design-architect": ["brainstorming", "codebase-design", "code-review", "grilling"],
     "visual-creator": ["impeccable"],
     "slide-creator": ["ppt-master", "nature-paper2ppt"],

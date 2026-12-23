@@ -1,8 +1,8 @@
 # antigravity-dispatch
 
-以 **Antigravity + Gemini** 为唯一主控的多模型与角色任务调度器，统一编排 **Antigravity 原生子代理** 与本机 **Codex CLI / Claude Code / OpenCode**，通过 **Magpie** 本地网关动态校验模型可用性并按降级链执行。
+**宿主无关**的多模型与角色任务调度器：**哪个 Harness 调用它，哪个就是主控**（Antigravity / Claude Code / Codex / OpenCode）。同家族角色优先走宿主原生子代理，跨家族角色直接调度本机 **Antigravity CLI (`agy`) / Claude Code / Codex CLI / OpenCode**，通过 **Magpie** 本地网关动态校验模型可用性并按降级链执行。
 
-> 放弃 ACPX 中间层，直接调度原生 CLI；按任务分层权限（`review` / `research` / `build`）；配置脱敏分层，开箱即可用于个人环境或团队共享。
+> 放弃 ACPX 中间层，直接调度原生 CLI；防自调拦截 + 防递归护栏；按任务分层权限（`review` / `research` / `build`）；配置脱敏分层，开箱即可用于个人环境或团队共享。
 
 ---
 
@@ -10,34 +10,36 @@
 
 ```mermaid
 flowchart TD
-    U["用户（/dispatch 或自然语言）"] --> AG["Antigravity + Gemini<br/>主控 · 写作 · 编排 · 测试验收"]
+    U["用户（/dispatch 或自然语言）"] --> HOST["当前宿主 Harness<br/>Antigravity / Claude Code / Codex / OpenCode"]
 
-    AG -->|"轻量快查 / 同体系原生子代理"| NAT["Antigravity 原生子代理<br/>quick-researcher · design-architect<br/>visual-creator · slide-creator · engineer"]
-    AG -->|"锁定模型家族 / 重工具链"| DEL["scripts/delegate.py<br/>自动注入 agents/&lt;role&gt;.md · review / research / build"]
+    HOST -->|"同家族 / 无需锁定异构模型"| NAT["宿主原生子代理<br/>writer · design-architect · visual-creator<br/>slide-creator · quick-researcher · engineer"]
+    HOST -->|"跨家族 / 独立工具链（防自调拦截 exit 6）"| DEL["scripts/delegate.py<br/>自动注入 agents/&lt;role&gt;.md · review / research / build"]
 
+    DEL -->|"Gemini (长文 / 文档 / PPT 文案)"| AGY["agy -p"]
     DEL -->|"Claude (架构评审 / 前端视觉)"| CL["claude -p"]
-    DEL -->|"Kimi / 国产 (PPTX 批量制作)"| OC["opencode run"]
+    DEL -->|"Kimi / 国产 (PPTX 批量制作 / 检索)"| OC["opencode run"]
     DEL -->|"GPT (白名单核心代码实现)"| CX["codex exec"]
 
-    CX --> MG["Magpie 网关 (127.0.0.1:3425)"]
+    AGY --> MG["Magpie 网关 (127.0.0.1:3425)"]
+    CX --> MG
     CL --> MG
     OC --> MG
-    NAT --> MG
 ```
 
 ## 角色分工与模型策略
 
-纯文字、论文、技术文档与 PPT 逐页文案由 **Gemini 主控** 配合对应写作 Skill 直接完成；以下 5 个专职子代理覆盖检索、架构评审、前端视觉、PPT 批量制作与定向代码实现：
+6 个专职角色覆盖长文写作、检索、架构评审、前端视觉、PPT 批量制作与定向代码实现。目标角色与当前宿主同家族时直接走原生子代理；跨家族时由 `delegate.py` 外派：
 
 | 角色 | 核心职责 | 默认路径 | 默认权限 | 推荐模型家族 |
 | :--- | :--- | :--- | :--- | :--- |
+| `writer` | 论文、报告、技术文档、文章与 PPT 逐页文案 | `agy` | `review` | Gemini |
 | `design-architect` | 系统架构、产品/视觉规范（含 PPT 规范）、独立只读评审 | `claude` | `review` | Claude Opus |
 | `visual-creator` | 前端 UI/UX 设计与页面实现、高品质 PPT 样板页设计 | `claude` | `build` | Claude Sonnet |
 | `slide-creator` | 按既定视觉规范批量生成/美化可编辑 `.pptx` 与 `open-slide` | `opencode` | `build` | Kimi Pro |
 | `quick-researcher` | 事实查证、文档提取、摘要、对比与去重归类 | `opencode` | `research` | DeepSeek 4.1 Flash（官方优先） |
 | `engineer` | 白名单内定向代码实现与排障（不写文档、不自造测试与备份） | `codex` | `build` | GPT Codex |
 
-- **高品质 PPT 两段流水线**：先由 Gemini 主控整理大纲与文案、Claude（`visual-creator` / `design-architect`）定视觉规范与样板页，再由 Kimi（`slide-creator`）批量展开可编辑 `.pptx`，兼顾审美与成本。
+- **高品质 PPT 两段流水线**：先由 `writer`（Gemini）整理大纲与文案、Claude（`visual-creator` / `design-architect`）定视觉规范与样板页，再由 Kimi（`slide-creator`）批量展开可编辑 `.pptx`，兼顾审美与成本。
 - **Codex 护栏**：外派 `engineer` 时必须在 handoff 明确文件白名单，禁止顺手写文档、造冒烟脚本/哈希脚本/备份文件，测试与验收由主控统一执行。
 
 ## 核心特性

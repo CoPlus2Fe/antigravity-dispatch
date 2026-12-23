@@ -2,7 +2,7 @@
   "name": "dispatch",
   "displayName": "Dispatch",
   "version": "2.1.0",
-  "description": "Role-based multi-model task dispatcher for Antigravity, routing work across native subagents and local Codex, Claude Code, and OpenCode CLIs via Magpie gateway.",
+  "description": "Host-agnostic role-based multi-model task dispatcher: whichever harness calls it acts as coordinator and routes roles across native subagents and local Codex, Claude Code, OpenCode, and Antigravity (agy) CLIs via Magpie gateway.",
   "suggestedPrompts": [
     "用 dispatch 检查当前 CLI、角色人设与 Magpie 模型可用性",
     "把架构与视觉规范评审派给 design-architect（Claude Opus，只读）",

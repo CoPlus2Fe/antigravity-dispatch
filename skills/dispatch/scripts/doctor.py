@@ -12,6 +12,7 @@ from typing import Any
 
 from _common import (
     AGENTS_DIR,
+    fetch_agy_models,
     fetch_gateway_models,
     find_cli,
     format_cli_model,
@@ -22,6 +23,7 @@ from _common import (
 from sync_roles import ROLE_TOOLS, parse_agent_md
 
 PERSONA_OPTIONAL_ROLES = {"coordinator", "cn-toolbox"}
+EXTERNAL_PROVIDERS = ("codex", "claude", "opencode", "agy")
 
 
 def cli_version(binary: str) -> str:
@@ -163,7 +165,7 @@ def main() -> int:
     gw_base = str((config.get("gateway") or {}).get("base_url", "http://127.0.0.1:3425"))
 
     clis = {}
-    for name in ("codex", "claude", "opencode"):
+    for name in EXTERNAL_PROVIDERS:
         path = find_cli(config, name)
         clis[name] = {
             "found": path is not None,
@@ -172,23 +174,28 @@ def main() -> int:
         }
 
     gw_ok, gw_models, gw_err = fetch_gateway_models(config)
+    agy_ok, agy_models, agy_err = (False, [], "agy not found")
+    if clis["agy"]["found"]:
+        agy_ok, agy_models, agy_err = fetch_agy_models(config)
     roles_report: dict[str, Any] = {}
     for role_name, rcfg in (config.get("roles") or {}).items():
-        exec_target = rcfg.get("execution", "native")
-        provider_hint = exec_target if exec_target in ("codex", "claude", "opencode") else "opencode"
+        exec_target = rcfg.get("execution", "host")
+        provider_hint = exec_target if exec_target in EXTERNAL_PROVIDERS else "opencode"
         _, persona_path = load_role_persona(role_name)
         try:
+            use_agy = exec_target == "agy"
             res = resolve_model(
                 config,
                 role=role_name,
                 provider=provider_hint,
                 explicit_model=None,
                 gateway_models=gw_models if gw_ok else None,
-                skip_gateway_check=not gw_ok,
+                skip_gateway_check=not (agy_ok if use_agy else gw_ok),
+                agy_models=agy_models if use_agy and agy_ok else None,
             )
             res["execution"] = exec_target
             res["persona_file"] = str(persona_path) if persona_path else None
-            if exec_target in ("codex", "claude", "opencode"):
+            if exec_target in EXTERNAL_PROVIDERS:
                 res["cli_model"] = format_cli_model(config, exec_target, res["resolved"])
             roles_report[role_name] = res
         except ValueError as exc:
@@ -207,6 +214,11 @@ def main() -> int:
             "model_count": len(gw_models),
             "error": gw_err,
         },
+        "agy_models": {
+            "ok": agy_ok,
+            "model_count": len(agy_models),
+            "error": agy_err if not agy_ok else None,
+        },
         "clis": clis,
         "wiring": inspect_harness_wiring(gw_base),
         "roles": roles_report,
@@ -222,6 +234,9 @@ def main() -> int:
     print(f"CacheDir : {report['research_cache_dir']}")
     gw_status = f"OK ({len(gw_models)} models)" if gw_ok else f"UNAVAILABLE ({gw_err})"
     print(f"Magpie   : {gw_base} -> {gw_status}")
+    if clis["agy"]["found"]:
+        agy_status = f"OK ({len(agy_models)} models)" if agy_ok else f"UNAVAILABLE ({agy_err})"
+        print(f"agy list : {agy_status}")
     print("\nCLIs:")
     for name, info in clis.items():
         if info["found"]:
